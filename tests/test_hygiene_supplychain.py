@@ -384,6 +384,27 @@ def test_continuous_ci_runs_on_push_and_pull_requests_with_locked_dependencies()
     assert "docker compose --profile prod config --quiet" in workflow
 
 
+def test_pillow_audit_exception_expires_with_the_pin():
+    """CVE-2026-137940 has no fixed Pillow release and needs PIL.ImageMath."""
+    workflow = _read(".github/workflows/ci.yml")
+    ignored = re.findall(r"--ignore-vuln[= ]+(\S+)", workflow)
+    pin = re.search(r"^pillow==(\S+)", _read("requirements.lock"), re.MULTILINE)
+
+    assert pin is not None
+    if pin.group(1) == "13.0.0":
+        assert ignored == ["CVE-2026-137940"]
+    else:
+        assert ignored == [], "Pillow moved past 13.0.0: remove the audit exception"
+
+    users = [
+        str(path.relative_to(REPO))
+        for folder in ("engine", "tools")
+        for path in (REPO / folder).rglob("*.py")
+        if "ImageMath" in path.read_text(encoding="utf-8")
+    ]
+    assert users == [], "ImageMath makes CVE-2026-137940 reachable"
+
+
 def test_bundled_fonts_ship_with_their_license_notices():
     inter_license = _read("LICENSES/Inter-OFL.txt")
     source_serif_license = _read("LICENSES/SourceSerif4-OFL.txt")

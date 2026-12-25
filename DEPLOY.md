@@ -239,15 +239,15 @@ content from the transferred artifact. It extracts into
 `/opt/onepager` and keeps the previous tree at `/opt/onepager.previous`.
 
 The application image is built from the digest-pinned Wolfi base in
-`Dockerfile`. It installs Wolfi Python `3.13.16_git20261016-r2`, pip `26.2.2-r0`, and
+`Dockerfile`. It installs Wolfi Python `3.13.16_git20261016-r2`, pip `26.2.2-r3`, and
 version-pinned Cairo/Pango/GDK-Pixbuf/Harfbuzz/font dependencies. Python
 packages install from `requirements.lock` with `--require-hashes`. The
 application runs as UID/GID `999:999`; this intentionally preserves ownership
 compatibility with volumes created by the retired Debian image.
 
 The proxy is not pulled from a prebuilt Caddy image. `Dockerfile.caddy` builds
-Caddy `v2.11.4` with Go `1.26.10` from a digest-pinned builder, forces
-`google.golang.org/grpc` to `v1.83.2`, and copies only the static binary,
+Caddy `v2.11.9` with Go `1.26.12` from a digest-pinned builder, forces
+`google.golang.org/grpc` to `v1.86.0`, and copies only the static binary,
 license, CA bundle, and build metadata into a second digest-pinned Wolfi
 runtime. It runs as UID/GID `65532:65532` with a read-only root filesystem.
 The production Compose services all drop Linux capabilities, enable
@@ -284,9 +284,9 @@ vulnerability-database updates.
 Inspect the source-build evidence in a built proxy image with:
 
 ```bash
-docker run --rm --entrypoint /bin/busybox onepager-caddy:2.11.4 \
+docker run --rm --entrypoint /bin/busybox onepager-caddy:2.11.9 \
   cat /usr/share/onepager/caddy-build-modules.txt
-docker run --rm --entrypoint /bin/busybox onepager-caddy:2.11.4 \
+docker run --rm --entrypoint /bin/busybox onepager-caddy:2.11.9 \
   cat /usr/share/onepager/caddy-build-info.txt
 ```
 
@@ -313,7 +313,7 @@ docker compose -p onepager --profile prod --env-file .env config --quiet
 docker compose -p onepager --profile prod --env-file .env build app caddy
 bash tools/ci/scan_container_images.sh
 export ONEPAGER_APP_IMAGE="$(docker image inspect onepager:dev --format '{{.Id}}')"
-export ONEPAGER_CADDY_IMAGE="$(docker image inspect onepager-caddy:2.11.4 --format '{{.Id}}')"
+export ONEPAGER_CADDY_IMAGE="$(docker image inspect onepager-caddy:2.11.9 --format '{{.Id}}')"
 export COMPOSE_FILE="docker-compose.yml:docker-compose.release.yml"
 printf '%s\n' \
   "ONEPAGER_APP_IMAGE=\"$ONEPAGER_APP_IMAGE\"" \
@@ -357,7 +357,7 @@ for caddy_volume in onepager_caddy_data onepager_caddy_config; do
     --security-opt no-new-privileges \
     --volume "$caddy_volume:/mnt" \
     --entrypoint /bin/busybox \
-    onepager-caddy:2.11.4 \
+    onepager-caddy:2.11.9 \
     chown -R 65532:65532 /mnt
 done
 docker compose -p onepager --profile prod --env-file .env config --images
@@ -470,7 +470,7 @@ deployment environment. A public `PUBLIC_BASE_URL` causes startup refusal.
 
 Leak scan the exact `git archive` export before any public release. These
 commands pin the scanner images used for the release gate: Gitleaks 8.30.1 and
-TruffleHog 3.95.9. A finding, malformed report, or scanner failure is fatal.
+TruffleHog 3.101.0. A finding, malformed report, or scanner failure is fatal.
 
 ```bash
 export EXPORT_DIR=/absolute/path/to/fresh-export
@@ -481,7 +481,7 @@ docker run --rm -v "$EXPORT_DIR:/src:ro" \
   detect --source=/src --no-git --redact --exit-code=1
 
 docker run --rm -v "$EXPORT_DIR:/src:ro" \
-  trufflesecurity/trufflehog@sha256:59b244249d1a1aef4baa24fe73d3c931616264482580d806d77f6c74d26b3e42 \
+  trufflesecurity/trufflehog@sha256:690ced359cf0dbb746e191ec3e418e0624aeb7af919944128137ce5220e0bdbf \
   filesystem /src --no-update --fail >/dev/null
 
 detect_report="$(mktemp /tmp/cv-detect-secrets.XXXXXX.json)"
@@ -500,7 +500,7 @@ docker run --rm -v "$EXPORT_DIR:/src:ro" \
   detect --source=/src --redact --exit-code=1
 
 docker run --rm -v "$EXPORT_DIR:/src:ro" \
-  trufflesecurity/trufflehog@sha256:59b244249d1a1aef4baa24fe73d3c931616264482580d806d77f6c74d26b3e42 \
+  trufflesecurity/trufflehog@sha256:690ced359cf0dbb746e191ec3e418e0624aeb7af919944128137ce5220e0bdbf \
   git file:///src --no-update --fail >/dev/null
 ```
 

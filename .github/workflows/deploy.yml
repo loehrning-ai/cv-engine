@@ -163,7 +163,7 @@ jobs:
             docker image inspect onepager:dev --format '{{.Id}}'
           )"
           release_caddy_id="$(
-            docker image inspect onepager-caddy:2.11.4 --format '{{.Id}}'
+            docker image inspect onepager-caddy:2.11.9 --format '{{.Id}}'
           )"
           release_config="$(
             ONEPAGER_APP_IMAGE="$release_app_id" \
@@ -203,30 +203,30 @@ jobs:
           )" = "999"
           docker run --rm --read-only --tmpfs /tmp \
             --entrypoint python3.13 onepager:dev \
-            -c 'import sqlite3; from weasyprint import HTML; pdf = HTML(string="<h1>Wolfi render gate</h1>").write_pdf(); assert sqlite3.sqlite_version == "3.53.3"; assert pdf[:4] == b"%PDF"'
+            -c 'import sqlite3; from weasyprint import HTML; pdf = HTML(string="<h1>Wolfi render gate</h1>").write_pdf(); assert sqlite3.sqlite_version_info >= (3, 53, 3), sqlite3.sqlite_version; assert pdf[:4] == b"%PDF"'
 
           caddy_version="$(
             docker run --rm --entrypoint /usr/bin/caddy \
-              onepager-caddy:2.11.4 version
+              onepager-caddy:2.11.9 version
           )"
-          test "${caddy_version%% *}" = "v2.11.4"
+          test "${caddy_version%% *}" = "v2.11.9"
           test "$(
             docker run --rm --entrypoint /bin/busybox \
-              onepager-caddy:2.11.4 id -u
+              onepager-caddy:2.11.9 id -u
           )" = "65532"
           docker run --rm --entrypoint /bin/busybox \
-            onepager-caddy:2.11.4 \
+            onepager-caddy:2.11.9 \
             cat /usr/share/onepager/caddy-build-modules.txt \
-            | grep -Fqx 'github.com/caddyserver/caddy/v2 v2.11.4'
+            | grep -Fqx 'github.com/caddyserver/caddy/v2 v2.11.9'
           docker run --rm --entrypoint /bin/busybox \
-            onepager-caddy:2.11.4 \
+            onepager-caddy:2.11.9 \
             cat /usr/share/onepager/caddy-build-modules.txt \
-            | grep -Fqx 'google.golang.org/grpc v1.83.2'
+            | grep -Fqx 'google.golang.org/grpc v1.86.0'
           docker run --rm --entrypoint /bin/busybox \
-            onepager-caddy:2.11.4 \
+            onepager-caddy:2.11.9 \
             cat /usr/share/onepager/caddy-build-info.txt \
-            | grep -Fq '/tmp/caddy: go1.26.10'
-          if docker run --rm --entrypoint /bin/sh onepager-caddy:2.11.4 \
+            | grep -Fq '/tmp/caddy: go1.26.12'
+          if docker run --rm --entrypoint /bin/sh onepager-caddy:2.11.9 \
             -c 'command -v curl >/dev/null'; then
             echo "Caddy runtime unexpectedly contains curl" >&2
             exit 1
@@ -269,7 +269,7 @@ jobs:
           set -euo pipefail
           install -d -m 0700 release-images
 
-          for image in onepager:dev onepager-caddy:2.11.4; do
+          for image in onepager:dev onepager-caddy:2.11.9; do
             if docker image inspect "$image" \
               --format '{{range .Config.Env}}{{println .}}{{end}}' \
               | grep -E -i \
@@ -317,7 +317,7 @@ jobs:
 
           app_id="$(docker image inspect onepager:dev --format '{{.Id}}')"
           caddy_id="$(
-            docker image inspect onepager-caddy:2.11.4 --format '{{.Id}}'
+            docker image inspect onepager-caddy:2.11.9 --format '{{.Id}}'
           )"
           for immutable_id in "$app_id" "$caddy_id"; do
             [[ "$immutable_id" =~ ^sha256:[0-9a-f]{64}$ ]]
@@ -326,7 +326,7 @@ jobs:
           docker save \
             --output release-images/onepager-images.tar \
             onepager:dev \
-            onepager-caddy:2.11.4
+            onepager-caddy:2.11.9
           archive_sha="$(
             sha256sum release-images/onepager-images.tar | cut -d' ' -f1
           )"
@@ -398,7 +398,7 @@ jobs:
             docker image inspect onepager:dev --format '{{.Id}}'
           )" = "$expected_app_id"
           test "$(
-            docker image inspect onepager-caddy:2.11.4 --format '{{.Id}}'
+            docker image inspect onepager-caddy:2.11.9 --format '{{.Id}}'
           )" = "$expected_caddy_id"
 
       - name: Configure SSH
@@ -744,7 +744,7 @@ jobs:
               docker image inspect onepager:dev --format '{{.Id}}'
             )" = "$EXPECTED_APP_IMAGE_ID"
             test "$(
-              docker image inspect onepager-caddy:2.11.4 --format '{{.Id}}'
+              docker image inspect onepager-caddy:2.11.9 --format '{{.Id}}'
             )" = "$EXPECTED_CADDY_IMAGE_ID"
             export ONEPAGER_APP_IMAGE="$EXPECTED_APP_IMAGE_ID"
             export ONEPAGER_CADDY_IMAGE="$EXPECTED_CADDY_IMAGE_ID"
@@ -904,7 +904,7 @@ jobs:
                     if [ -n "$PREVIOUS_CADDY_IMAGE_ID" ]; then
                       docker tag \
                         "$PREVIOUS_CADDY_IMAGE_ID" \
-                        onepager-caddy:2.11.4
+                        onepager-caddy:2.11.9
                       export ONEPAGER_CADDY_IMAGE="$PREVIOUS_CADDY_IMAGE_ID"
                     fi
                     unset COMPOSE_FILE

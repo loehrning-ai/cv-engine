@@ -55,7 +55,12 @@ jobs:
         run: |
           . .venv-app/bin/activate
           python -m pip check
-          .venv-audit/bin/python -m pip_audit -r requirements.lock
+          # Pillow 13.0.0 is the newest release and has no fix for this moderate
+          # finding yet. It needs PIL.ImageMath, which nothing here imports.
+          # test_pillow_audit_exception_expires_with_the_pin fails once the pin
+          # moves, so this line cannot outlive the release it was written for.
+          .venv-audit/bin/python -m pip_audit -r requirements.lock \
+            --ignore-vuln CVE-2026-137940
           .venv-audit/bin/ruff check engine tools tests
           .venv-audit/bin/bandit -q -lll -r engine tools
           python -m compileall -q engine tools tests
@@ -79,7 +84,7 @@ jobs:
             docker image inspect onepager:dev --format '{{.Id}}'
           )"
           release_caddy_id="$(
-            docker image inspect onepager-caddy:2.11.4 --format '{{.Id}}'
+            docker image inspect onepager-caddy:2.11.9 --format '{{.Id}}'
           )"
           release_config="$(
             ONEPAGER_APP_IMAGE="$release_app_id" \
@@ -137,26 +142,26 @@ jobs:
 
           caddy_version="$(
             docker run --rm --entrypoint /usr/bin/caddy \
-              onepager-caddy:2.11.4 version
+              onepager-caddy:2.11.9 version
           )"
-          test "${caddy_version%% *}" = "v2.11.4"
+          test "${caddy_version%% *}" = "v2.11.9"
           test "$(
             docker run --rm --entrypoint /bin/busybox \
-              onepager-caddy:2.11.4 id -u
+              onepager-caddy:2.11.9 id -u
           )" = "65532"
           docker run --rm --entrypoint /bin/busybox \
-            onepager-caddy:2.11.4 \
+            onepager-caddy:2.11.9 \
             cat /usr/share/onepager/caddy-build-modules.txt \
-            | grep -Fqx 'github.com/caddyserver/caddy/v2 v2.11.4'
+            | grep -Fqx 'github.com/caddyserver/caddy/v2 v2.11.9'
           docker run --rm --entrypoint /bin/busybox \
-            onepager-caddy:2.11.4 \
+            onepager-caddy:2.11.9 \
             cat /usr/share/onepager/caddy-build-modules.txt \
-            | grep -Fqx 'google.golang.org/grpc v1.83.2'
+            | grep -Fqx 'google.golang.org/grpc v1.86.0'
           docker run --rm --entrypoint /bin/busybox \
-            onepager-caddy:2.11.4 \
+            onepager-caddy:2.11.9 \
             cat /usr/share/onepager/caddy-build-info.txt \
-            | grep -Fq '/tmp/caddy: go1.26.10'
-          if docker run --rm --entrypoint /bin/sh onepager-caddy:2.11.4 \
+            | grep -Fq '/tmp/caddy: go1.26.12'
+          if docker run --rm --entrypoint /bin/sh onepager-caddy:2.11.9 \
             -c 'command -v curl >/dev/null'; then
             echo "Caddy runtime unexpectedly contains curl" >&2
             exit 1
@@ -258,7 +263,7 @@ jobs:
           fi
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/src:ro" \
-            trufflesecurity/trufflehog@sha256:59b244249d1a1aef4baa24fe73d3c931616264482580d806d77f6c74d26b3e42 \
+            trufflesecurity/trufflehog@sha256:690ced359cf0dbb746e191ec3e418e0624aeb7af919944128137ce5220e0bdbf \
             git file:///src "${range_args[@]}" \
             --no-update --fail --fail-on-scan-errors >/dev/null
 

@@ -108,7 +108,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.caddy
-    image: ${ONEPAGER_CADDY_IMAGE:-onepager-caddy:2.11.4}
+    image: ${ONEPAGER_CADDY_IMAGE:-onepager-caddy:2.11.9}
     pull_policy: never
     user: "65532:65532"
     profiles: ["prod"]
