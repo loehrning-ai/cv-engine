@@ -3,7 +3,7 @@
 # CV Copilot application image. Wolfi is used instead of Debian/Alpine Python
 # images so the production runtime can stay on Python 3.13 without inheriting
 # the Perl/SQLite findings present in those image families.
-FROM cgr.dev/chainguard/wolfi-base@sha256:360896efb0753a5701c48f860e17130c205eae5a264797aa3e7ea126ee2923a7
+FROM cgr.dev/chainguard/wolfi-base@sha256:0832f44406b8c9adac5783a829e2cae1daa7a7f32f56e61135f13151995385fc
 
 LABEL org.opencontainers.image.title="CV Copilot application" \
       org.opencontainers.image.base.name="cgr.dev/chainguard/wolfi-base" \
@@ -24,7 +24,7 @@ ENV HOME=/app \
 # stack even though recent WeasyPrint paths primarily use Cairo and Pango.
 RUN apk add --no-cache \
         python-3.13=3.13.16_git20261016-r2 \
-        py3.13-pip=26.2.2-r0 \
+        py3.13-pip=26.2.2-r3 \
         cairo=1.18.4-r6 \
         pango=1.58.0-r2 \
         gdk-pixbuf=2.44.7-r0 \

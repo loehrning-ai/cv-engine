@@ -4,7 +4,7 @@ pyyaml>=6.0,<7.0
 weasyprint>=70.0,<71.0
 
 # Imports
-pypdf>=6.21.2,<7.0        # PDF text extraction
+pypdf>=7.2.0,<8.0         # PDF text extraction
 defusedxml>=0.7.1,<0.8.0  # reject DTD/entity expansion in untrusted DOCX XML
 
 # Image validation for the photo upload + inline data:-URI guard: magic-byte

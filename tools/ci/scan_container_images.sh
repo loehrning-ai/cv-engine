@@ -13,7 +13,7 @@ readonly CACHE_DIR="${TRIVY_CACHE_DIR:-${CACHE_PARENT}/cv-engine-trivy-cache}"
 
 images=(
   "onepager:dev"
-  "onepager-caddy:2.11.4"
+  "onepager-caddy:2.11.9"
 )
 
 install -d -m 0700 "$REPORT_DIR" "$CACHE_DIR"

@@ -7,11 +7,11 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 WOLFI = (
     "cgr.dev/chainguard/wolfi-base@sha256:"
-    "360896efb0753a5701c48f860e17130c205eae5a264797aa3e7ea126ee2923a7"
+    "0832f44406b8c9adac5783a829e2cae1daa7a7f32f56e61135f13151995385fc"
 )
 GO_BUILDER = (
-    "golang:1.26.10-alpine3.23@sha256:"
-    "0525c952defebc693cdaf62cdf43afa32be5a7f377e99260642ea19c240c708e"
+    "golang:1.26.12-alpine3.24@sha256:"
+    "331a6c8bb44067c328e5bf9b1dece056b1583432ece8f14fd160166c12fc98ef"
 )
 TRIVY_IMAGE = (
     "aquasec/trivy:0.72.0@sha256:"
@@ -32,7 +32,7 @@ def test_application_image_uses_pinned_wolfi_python_and_renderer_stack():
 
     assert f"FROM {WOLFI}" in dockerfile
     assert "python-3.13=3.13.16_git20261016-r2" in dockerfile
-    assert "py3.13-pip=26.2.2-r0" in dockerfile
+    assert "py3.13-pip=26.2.2-r3" in dockerfile
     for package in (
         "cairo=1.18.4-r6",
         "pango=1.58.0-r2",
@@ -63,21 +63,18 @@ def test_caddy_is_source_built_with_pinned_go_caddy_and_grpc():
 
     assert f"FROM {GO_BUILDER} AS caddy-builder" in dockerfile
     assert dockerfile.count(f"FROM {WOLFI}") == 1
-    assert "ARG CADDY_VERSION=v2.11.4" in dockerfile
-    assert "ARG GRPC_VERSION=v1.83.2" in dockerfile
-    # Caddy v2.11.4 pulls golang.org/x/text v0.37.0 (CVE-2026-56852, HIGH).
-    # Go resolves to the highest required version, so the explicit require
-    # lifts it. Without this the Trivy gate fails the release.
-    assert "ARG XTEXT_VERSION=v0.42.0" in dockerfile
+    assert "ARG CADDY_VERSION=v2.11.9" in dockerfile
     assert '_ "github.com/caddyserver/caddy/v2/modules/standard"' in dockerfile
     assert '-require="github.com/caddyserver/caddy/v2@${CADDY_VERSION}"' in dockerfile
-    assert '-require="google.golang.org/grpc@${GRPC_VERSION}"' in dockerfile
-    assert '-require="golang.org/x/text@${XTEXT_VERSION}"' in dockerfile
-    assert 'grep -Fqx "golang.org/x/text ${XTEXT_VERSION}"' in dockerfile
+    # Caddy v2.11.9 still resolves vulnerable versions of these modules.
+    # Go resolves to the highest required version, so the explicit require
+    # lifts them. Without this the Trivy gate fails the release. smallstep is
+    # the one that drops go-jose/v3, which has no fixed release.
     for arg, module in (
-        ("XCRYPTO_VERSION=v0.57.0", "golang.org/x/crypto"),
-        ("XNET_VERSION=v0.60.0", "golang.org/x/net"),
-        ("COMPRESS_VERSION=v1.18.7", "github.com/klauspost/compress"),
+        ("GRPC_VERSION=v1.86.0", "google.golang.org/grpc"),
+        ("SMALLSTEP_VERSION=v0.31.0", "github.com/smallstep/certificates"),
+        ("XNET_VERSION=v0.65.0", "golang.org/x/net"),
+        ("COMPRESS_VERSION=v1.20.2", "github.com/klauspost/compress"),
     ):
         name = arg.split("=", 1)[0]
         assert f"ARG {arg}" in dockerfile
@@ -98,7 +95,7 @@ def test_compose_drops_privileges_and_builds_the_reviewed_caddy():
 
     assert "dockerfile: Dockerfile.caddy" in compose
     assert "image: ${ONEPAGER_APP_IMAGE:-onepager:dev}" in compose
-    assert "image: ${ONEPAGER_CADDY_IMAGE:-onepager-caddy:2.11.4}" in compose
+    assert "image: ${ONEPAGER_CADDY_IMAGE:-onepager-caddy:2.11.9}" in compose
     assert compose.count("pull_policy: never") == 4
     assert "caddy:2.10.2" not in compose
     assert compose.count("read_only: true") == 4
@@ -119,7 +116,7 @@ def test_release_compose_removes_builds_and_requires_immutable_images():
     assert release.count("${ONEPAGER_APP_IMAGE:?") == 3
     assert release.count("${ONEPAGER_CADDY_IMAGE:?") == 1
     assert "onepager:dev" not in release
-    assert "onepager-caddy:2.11.4" not in release
+    assert "onepager-caddy:2.11.9" not in release
 
 
 def test_workflow_pull_policy_assertions_match_the_compose_service_count():
@@ -169,8 +166,8 @@ def test_ci_and_deploy_fail_closed_on_container_cves_and_retain_reports():
         workflow = _read(path)
         assert "docker compose --profile prod build --pull app caddy" in workflow
         assert "Python 3.13.16" in workflow
-        assert "github.com/caddyserver/caddy/v2 v2.11.4" in workflow
-        assert "google.golang.org/grpc v1.83.2" in workflow
+        assert "github.com/caddyserver/caddy/v2 v2.11.9" in workflow
+        assert "google.golang.org/grpc v1.86.0" in workflow
         assert "docker/scout-action@" not in workflow
         assert workflow.count("bash tools/ci/scan_container_images.sh") == 1
         assert "container-cve-reports-${{ github.sha }}" in workflow
