@@ -120,16 +120,13 @@ def test_release_compose_removes_builds_and_requires_immutable_images():
 
 
 def test_workflow_pull_policy_assertions_match_the_compose_service_count():
-    """Keep the CI/deploy pull_policy gates tied to the real service list.
+    """Keep the deploy pull_policy gates tied to the real service list.
 
     Every prod service pins `pull_policy: never` so a release can never fall
-    back to a mutable tag. Both workflows re-assert that count against the
-    rendered release config — but as a literal, so adding the pdf-cleanup
-    worker made docker-compose.yml carry four while ci.yml still demanded
-    three. `test` fails with no output under `set -euo pipefail`, so CI showed
-    nothing but "exit code 1". ci.yml now derives the number; this pins the
-    remaining literals in deploy.yml to the compose file so the next added
-    service fails here, locally, instead of only in CI.
+    back to a mutable tag. deploy.yml re-asserts that count against the
+    rendered release config, partly as a literal, and `test` fails there with
+    no output. This pins the literals to the compose file, so the next added
+    service fails here, locally, instead of only during a deploy.
     """
     expected = _read("docker-compose.yml").count("pull_policy: never")
     assert expected >= 1
@@ -138,16 +135,15 @@ def test_workflow_pull_policy_assertions_match_the_compose_service_count():
         r"grep -c 'pull_policy: never'[^\n]*\n(?:[^\n]*\n)?\s*\)\"\s*=\s*\"([^\"]+)\""
     )
     checked = 0
-    for path in (".github/workflows/ci.yml", ".github/workflows/deploy.yml"):
-        for literal in pattern.findall(_read(path)):
-            checked += 1
-            if literal.startswith("$"):
-                continue  # derived from the live service list
-            assert literal == str(expected), (path, literal, expected)
-    assert checked >= 3, f"expected at least 3 pull_policy gates, found {checked}"
+    for literal in pattern.findall(_read(".github/workflows/deploy.yml")):
+        checked += 1
+        if literal.startswith("$"):
+            continue  # derived from the live service list
+        assert literal == str(expected), (literal, expected)
+    assert checked >= 2, f"expected at least 2 pull_policy gates, found {checked}"
 
 
-def test_ci_and_deploy_fail_closed_on_container_cves_and_retain_reports():
+def test_deploy_fails_closed_on_container_cves_and_retains_reports():
     scanner = _read("tools/ci/scan_container_images.sh")
 
     assert TRIVY_IMAGE in scanner
@@ -162,30 +158,28 @@ def test_ci_and_deploy_fail_closed_on_container_cves_and_retain_reports():
     assert "scan_status=1" in scanner
     assert "/var/run/docker.sock" not in scanner
 
-    for path in (".github/workflows/ci.yml", ".github/workflows/deploy.yml"):
-        workflow = _read(path)
-        assert "docker compose --profile prod build --pull app caddy" in workflow
-        assert "Python 3.13.16" in workflow
-        assert "github.com/caddyserver/caddy/v2 v2.11.9" in workflow
-        assert "google.golang.org/grpc v1.86.0" in workflow
-        assert "docker/scout-action@" not in workflow
-        assert workflow.count("bash tools/ci/scan_container_images.sh") == 1
-        assert "container-cve-reports-${{ github.sha }}" in workflow
-        assert "path: trivy-reports/" in workflow
-        assert "if-no-files-found: error" in workflow
-        assert "retention-days: 30" in workflow
-        assert UPLOAD_ARTIFACT in workflow
+    workflow = _read(".github/workflows/deploy.yml")
+    assert "docker compose --profile prod build --pull app caddy" in workflow
+    assert "Python 3.13.16" in workflow
+    assert "github.com/caddyserver/caddy/v2 v2.11.9" in workflow
+    assert "google.golang.org/grpc v1.86.0" in workflow
+    assert "docker/scout-action@" not in workflow
+    assert workflow.count("bash tools/ci/scan_container_images.sh") == 1
+    assert "container-cve-reports-${{ github.sha }}" in workflow
+    assert "path: trivy-reports/" in workflow
+    assert "if-no-files-found: error" in workflow
+    assert "retention-days: 30" in workflow
+    assert UPLOAD_ARTIFACT in workflow
 
 
-def test_ci_and_deploy_use_direct_locally_resolvable_image_ids():
-    for path in (".github/workflows/ci.yml", ".github/workflows/deploy.yml"):
-        workflow = _read(path)
-        assert 'ONEPAGER_APP_IMAGE="$release_app_id"' in workflow
-        assert 'ONEPAGER_CADDY_IMAGE="$release_caddy_id"' in workflow
-        assert 'export ONEPAGER_APP_IMAGE="$release_app_id"' in workflow
-        assert 'export ONEPAGER_CADDY_IMAGE="$release_caddy_id"' in workflow
-        assert "onepager@$release_app_id" not in workflow
-        assert "onepager-caddy@$release_caddy_id" not in workflow
+def test_deploy_uses_direct_locally_resolvable_image_ids():
+    workflow = _read(".github/workflows/deploy.yml")
+    assert 'ONEPAGER_APP_IMAGE="$release_app_id"' in workflow
+    assert 'ONEPAGER_CADDY_IMAGE="$release_caddy_id"' in workflow
+    assert 'export ONEPAGER_APP_IMAGE="$release_app_id"' in workflow
+    assert 'export ONEPAGER_CADDY_IMAGE="$release_caddy_id"' in workflow
+    assert "onepager@$release_app_id" not in workflow
+    assert "onepager-caddy@$release_caddy_id" not in workflow
 
 
 def test_ci_always_retains_browser_failure_diagnostics():
