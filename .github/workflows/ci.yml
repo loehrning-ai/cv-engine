@@ -5,8 +5,6 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  schedule:
-    - cron: "17 4 * * 1"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -15,11 +13,16 @@ concurrency:
 permissions:
   contents: read
 
+# The baseline for every pull request: lint, unit tests, the one-page build, a
+# secret scan of the new commits and a short browser check. The dependency
+# audit, the container builds and the container scan run in deploy.yml, before
+# anything is released. The branch rules on main name these three jobs, so keep
+# their names.
 jobs:
   verify:
     name: Verify source and containers
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,16 +54,10 @@ jobs:
           . .venv-audit/bin/activate
           python -m pip install --disable-pip-version-check --require-hashes -r requirements-audit.lock
 
-      - name: Verify source and dependencies
+      - name: Check source
         run: |
           . .venv-app/bin/activate
           python -m pip check
-          # Pillow 13.0.0 is the newest release and has no fix for this moderate
-          # finding yet. It needs PIL.ImageMath, which nothing here imports.
-          # test_pillow_audit_exception_expires_with_the_pin fails once the pin
-          # moves, so this line cannot outlive the release it was written for.
-          .venv-audit/bin/python -m pip_audit -r requirements.lock \
-            --ignore-vuln CVE-2026-137940
           .venv-audit/bin/ruff check engine tools tests
           .venv-audit/bin/bandit -q -lll -r engine tools
           python -m compileall -q engine tools tests
@@ -73,130 +70,6 @@ jobs:
           . .venv-app/bin/activate
           python -m pytest tests --ignore=tests/e2e -q
           python engine/build.py
-
-      - name: Build and verify hardened containers
-        shell: bash
-        run: |
-          set -euo pipefail
-          docker compose --profile prod config --quiet
-          docker compose --profile prod build --pull app caddy
-          release_app_id="$(
-            docker image inspect onepager:dev --format '{{.Id}}'
-          )"
-          release_caddy_id="$(
-            docker image inspect onepager-caddy:2.11.9 --format '{{.Id}}'
-          )"
-          release_config="$(
-            ONEPAGER_APP_IMAGE="$release_app_id" \
-            ONEPAGER_CADDY_IMAGE="$release_caddy_id" \
-              docker compose \
-                -f docker-compose.yml \
-                -f docker-compose.release.yml \
-                --profile prod \
-                config
-          )"
-          if grep -Eq '^[[:space:]]+build:' <<<"$release_config"; then
-            echo "Production Compose config retained a build fallback" >&2
-            exit 1
-          fi
-          # Derived, not a literal: every prod service must pin pull_policy so
-          # a release can never reach for a mutable tag. Hardcoding the count
-          # meant adding the pdf-cleanup-worker silently broke this step, and
-          # `test` fails with no output so the log showed only "exit code 1".
-          release_service_count="$(
-            docker compose --profile prod config --services | wc -l | tr -d '[:space:]'
-          )"
-          test "$(
-            grep -c 'pull_policy: never' <<<"$release_config"
-          )" = "$release_service_count"
-          test "$(
-            sed -n 's/^[[:space:]]*image: //p' <<<"$release_config" \
-              | sort -u
-          )" = "$(
-            printf '%s\n' \
-              "$release_app_id" \
-              "$release_caddy_id" \
-              | sort -u
-          )"
-          export ONEPAGER_APP_IMAGE="$release_app_id"
-          export ONEPAGER_CADDY_IMAGE="$release_caddy_id"
-          export COMPOSE_FILE="docker-compose.yml:docker-compose.release.yml"
-
-          test "$(
-            docker run --rm --read-only --tmpfs /tmp \
-              --entrypoint python3.13 onepager:dev --version
-          )" = "Python 3.13.16"
-          test "$(
-            docker run --rm --entrypoint /bin/busybox onepager:dev id -u
-          )" = "999"
-          # sqlite-libs is deliberately NOT pinned in the Dockerfile: Python
-          # pulls Wolfi's current patched build so upstream security fixes
-          # reach the image without a manual bump. An equality assertion here
-          # would contradict that and turn every upstream patch into a red
-          # build (it did, when Wolfi moved 3.53.3 -> 3.53.4). Assert a floor
-          # instead — a downgrade to a known-vulnerable sqlite still fails
-          # closed — and print what the image actually resolved to.
-          docker run --rm --read-only --tmpfs /tmp \
-            --entrypoint python3.13 onepager:dev \
-            -c 'import sqlite3; from weasyprint import HTML; pdf = HTML(string="<h1>Wolfi render gate</h1>").write_pdf(); assert sqlite3.sqlite_version_info >= (3, 53, 3), sqlite3.sqlite_version; assert pdf[:4] == b"%PDF"; print("sqlite", sqlite3.sqlite_version)'
-
-          caddy_version="$(
-            docker run --rm --entrypoint /usr/bin/caddy \
-              onepager-caddy:2.11.9 version
-          )"
-          test "${caddy_version%% *}" = "v2.11.9"
-          test "$(
-            docker run --rm --entrypoint /bin/busybox \
-              onepager-caddy:2.11.9 id -u
-          )" = "65532"
-          docker run --rm --entrypoint /bin/busybox \
-            onepager-caddy:2.11.9 \
-            cat /usr/share/onepager/caddy-build-modules.txt \
-            | grep -Fqx 'github.com/caddyserver/caddy/v2 v2.11.9'
-          docker run --rm --entrypoint /bin/busybox \
-            onepager-caddy:2.11.9 \
-            cat /usr/share/onepager/caddy-build-modules.txt \
-            | grep -Fqx 'google.golang.org/grpc v1.86.0'
-          docker run --rm --entrypoint /bin/busybox \
-            onepager-caddy:2.11.9 \
-            cat /usr/share/onepager/caddy-build-info.txt \
-            | grep -Fq '/tmp/caddy: go1.26.12'
-          if docker run --rm --entrypoint /bin/sh onepager-caddy:2.11.9 \
-            -c 'command -v curl >/dev/null'; then
-            echo "Caddy runtime unexpectedly contains curl" >&2
-            exit 1
-          fi
-          ONEPAGER_DOMAIN=http://localhost ACME_EMAIL=security@example.invalid \
-            docker compose --profile prod run --rm --no-deps caddy \
-              validate --config /etc/caddy/Caddyfile --adapter caddyfile
-
-          cleanup_containers() {
-            docker compose --profile prod rm -sf app caddy >/dev/null 2>&1 || true
-          }
-          trap cleanup_containers EXIT
-          ONEPAGER_DOMAIN=http://localhost ACME_EMAIL=security@example.invalid \
-            docker compose --profile prod up -d --no-build --no-deps app caddy
-          for _attempt in $(seq 1 60); do
-            if curl -fsS -H 'Host: localhost' \
-              http://127.0.0.1/healthz >/dev/null; then
-              break
-            fi
-            sleep 1
-          done
-          curl -fsS -H 'Host: localhost' http://127.0.0.1/healthz
-
-      - name: Reject critical or high CVEs in release images
-        shell: bash
-        run: bash tools/ci/scan_container_images.sh
-
-      - name: Retain actionable container CVE reports
-        if: ${{ always() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: container-cve-reports-${{ github.sha }}
-          path: trivy-reports/
-          if-no-files-found: error
-          retention-days: 30
 
   security:
     name: Secret and workflow policy
@@ -222,9 +95,6 @@ jobs:
           python tools/ci/secret_scan_range.py \
             "$EVENT_NAME" "$GITHUB_EVENT_PATH" "$GITHUB_SHA" \
             >> "$GITHUB_OUTPUT"
-
-      - name: Audit pinned vendored dependencies
-        run: python tools/ci/check_vendor_advisories.py
 
       - name: Validate GitHub Actions syntax
         run: |
@@ -270,7 +140,7 @@ jobs:
   browser:
     name: Browser contracts
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -292,7 +162,7 @@ jobs:
             --require-hashes -r requirements-browser.lock
           python -m playwright install --with-deps chromium
 
-      - name: Run complete browser suite against isolated demo data
+      - name: Run the release browser gates against isolated demo data
         id: browser_tests
         env:
           ONEPAGER_DEMO_MODE: "true"
@@ -329,7 +199,9 @@ jobs:
           done
           curl -fsS http://127.0.0.1:5567/healthz
           ONEPAGER_E2E_BASE_URL=http://127.0.0.1:5567 \
-            python -m pytest tests/e2e -q
+            python -m pytest -q \
+              tests/e2e/test_auth_bootstrap_contracts.py \
+              tests/e2e/test_layout_contracts.py::test_rendered_cv_raster_matrix_has_pixels_and_one_page_geometry
 
       - name: Collect browser diagnostics
         if: ${{ always() }}

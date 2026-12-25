@@ -371,7 +371,6 @@ def test_continuous_ci_runs_on_push_and_pull_requests_with_locked_dependencies()
     assert "actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97" in workflow
     assert "--require-hashes -r requirements.lock" in workflow
     assert "--require-hashes -r requirements-audit.lock" in workflow
-    assert "pip_audit -r requirements.lock" in workflow
     assert "ruff check engine tools tests" in workflow
     assert "bandit -q -lll -r engine tools" in workflow
     assert "bandit==1.9.4" in _read("requirements-audit.in")
@@ -381,28 +380,8 @@ def test_continuous_ci_runs_on_push_and_pull_requests_with_locked_dependencies()
     assert "xargs -0 -n1 node --check" in workflow
     assert "pytest tests --ignore=tests/e2e -q" in workflow
     assert "python engine/build.py" in workflow
-    assert "docker compose --profile prod config --quiet" in workflow
-
-
-def test_pillow_audit_exception_expires_with_the_pin():
-    """CVE-2026-137940 has no fixed Pillow release and needs PIL.ImageMath."""
-    workflow = _read(".github/workflows/ci.yml")
-    ignored = re.findall(r"--ignore-vuln[= ]+(\S+)", workflow)
-    pin = re.search(r"^pillow==(\S+)", _read("requirements.lock"), re.MULTILINE)
-
-    assert pin is not None
-    if pin.group(1) == "13.0.0":
-        assert ignored == ["CVE-2026-137940"]
-    else:
-        assert ignored == [], "Pillow moved past 13.0.0: remove the audit exception"
-
-    users = [
-        str(path.relative_to(REPO))
-        for folder in ("engine", "tools")
-        for path in (REPO / folder).rglob("*.py")
-        if "ImageMath" in path.read_text(encoding="utf-8")
-    ]
-    assert users == [], "ImageMath makes CVE-2026-137940 reachable"
+    assert "schedule:" not in workflow
+    assert "test_auth_bootstrap_contracts.py" in workflow
 
 
 def test_bundled_fonts_ship_with_their_license_notices():

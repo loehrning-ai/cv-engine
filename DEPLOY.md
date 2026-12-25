@@ -254,9 +254,9 @@ The production Compose services all drop Linux capabilities, enable
 `no-new-privileges`, use bounded PID limits, and mount no-exec temporary
 filesystems. The Caddy runtime does not contain curl.
 
-Both continuous CI and the manual deploy workflow build the two images, verify
-the Python/SQLite/WeasyPrint runtime, validate the Caddy module and Go build
-metadata, and start the nonroot/read-only proxy path. They then invoke
+The manual deploy workflow builds the two images, verifies the
+Python/SQLite/WeasyPrint runtime, validates the Caddy module and Go build
+metadata, and starts the nonroot/read-only proxy path. It then invokes
 `tools/ci/scan_container_images.sh`, which pins Trivy to
 `aquasec/trivy:0.72.0@sha256:cffe3f5161a47a6823fbd23d985795b3ed72a4c806da4c4df16266c02accdd6f`.
 The script exports each local image with `docker save` and scans the resulting
@@ -264,8 +264,8 @@ tar through Trivy's read-only `--input /input/image.tar` interface. It does not
 mount the Docker socket and requires no scanner account or vendor entitlement.
 The immutable scanner downloads the current vulnerability database at runtime,
 fails closed if the scan or database update cannot complete, and rejects any
-critical or high finding known at scan time. CI retains the JSON and table
-reports for 30 days.
+critical or high finding known at scan time. The workflow retains the JSON and
+table reports for 30 days.
 
 The deploy workflow then rejects secret-like baked environment/history entries
 and forbidden credential files, records the content-addressed image IDs and

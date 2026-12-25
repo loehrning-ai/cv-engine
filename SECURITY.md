@@ -31,7 +31,7 @@ General product questions and factual documentation corrections belong in the su
 Acknowledgement is targeted within five business days. Fix and disclosure timing depends on severity and reproducibility.
 
 Container scanning is a release-time control, not a claim that an image can
-never become vulnerable. CI and deployment reject any critical or high finding
+never become vulnerable. Deployment rejects any critical or high finding
 known to Trivy's current vulnerability database at scan time. The scanner image
 is pinned by digest, local images are supplied as read-only `docker save` tar
 inputs without a Docker-socket mount or scanner account, and scanner/database
